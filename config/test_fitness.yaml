@@ -1,0 +1,89 @@
+title: "Фитнес-профиль за 2 минуты"
+
+questions:
+  - id: goal
+    text: "1️⃣ Твоя главная цель сейчас?"
+    type: single
+    options:
+      - { id: lose, text: "🔥 Похудеть" }
+      - { id: tone, text: "💪 Подтянуться / тонус" }
+      - { id: muscle, text: "🏋 Набрать мышцы" }
+      - { id: stamina, text: "⚡ Стать выносливее" }
+      - { id: mode, text: "🧠 Просто войти в режим" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: activity
+    text: "2️⃣ Какой у тебя сейчас уровень активности?"
+    type: single
+    options:
+      - { id: none, text: "💤 Давно не занимался(ась)" }
+      - { id: sometimes, text: "🙂 Иногда тренируюсь" }
+      - { id: regular, text: "🚀 Регулярно занимаюсь" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: place
+    text: "3️⃣ Где тебе комфортнее заниматься?"
+    type: single
+    options:
+      - { id: home_no, text: "🏠 Дома без оборудования" }
+      - { id: home_yes, text: "🏠 Дома с гантелями/резинками" }
+      - { id: gym, text: "🏋 В зале" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: time
+    text: "4️⃣ Сколько времени и дней в неделю ты реально готов(а) уделять?"
+    type: single
+    options:
+      - { id: t10_23, text: "10 минут × 2–3 дня" }
+      - { id: t10_45, text: "10 минут × 4–5 дней" }
+      - { id: t20_23, text: "20 минут × 2–3 дня" }
+      - { id: t20_45, text: "20 минут × 4–5 дней" }
+      - { id: t30_34, text: "30+ минут × 3–4 дня" }
+      - { id: t30_5, text: "30+ минут × 5 дней" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: hard_moments
+    text: "5️⃣ В какие моменты сложнее всего сохранять режим?\n(можно выбрать 1–2)"
+    type: multi
+    max_select: 2
+    options:
+      - { id: low_energy, text: "😩 Когда мало энергии" }
+      - { id: complex, text: "🧠 Когда план кажется слишком сложным" }
+      - { id: busy, text: "🕒 Когда плотный график" }
+      - { id: food, text: "🍰 Когда появляются “срывы” по еде" }
+      - { id: no_results, text: "📉 Когда не вижу быстрых результатов" }
+      - { id: motivation, text: "😔 Когда теряется мотивация" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: repels
+    text: "6️⃣ Что чаще всего отталкивает от тренировки?"
+    type: single
+    options:
+      - { id: tired, text: "Усталость после работы" }
+      - { id: stress, text: "Стресс" }
+      - { id: overload, text: "Перегруз задачами" }
+      - { id: sleep, text: "Плохой сон" }
+      - { id: start, text: "Сложно начать" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: food_now
+    text: "7️⃣ Как сейчас выстроено питание?"
+    type: single
+    options:
+      - { id: random, text: "Ем как придётся" }
+      - { id: ok_snacks, text: "В целом нормально, но бывают перекусы" }
+      - { id: track, text: "Пытаюсь следить" }
+      - { id: delivery, text: "Часто заказываю готовую еду" }
+      - { id: custom, text: "✍ Свой вариант" }
+
+  - id: discomfort
+    text: "8️⃣ Что тебе обычно некомфортно в тренировках?"
+    type: single
+    options:
+      - { id: run, text: "Не люблю бегать" }
+      - { id: discipline, text: "Не нравится строгая дисциплина" }
+      - { id: shy, text: "Стесняюсь заниматься в зале" }
+      - { id: monotony, text: "Не люблю однообразие" }
+      - { id: bored, text: "Быстро надоедает" }
+      - { id: calories, text: "Не люблю считать калории" }
+      - { id: custom, text: "✍ Свой вариант" }

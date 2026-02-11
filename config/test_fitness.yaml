@@ -43,9 +43,8 @@ questions:
       - { id: custom, text: "✍ Свой вариант" }
 
   - id: hard_moments
-    text: "5️⃣ В какие моменты сложнее всего сохранять режим?\n(можно выбрать 1–2)"
-    type: multi
-    max_select: 2
+    text: "5️⃣ В какие моменты сложнее всего сохранять режим?"
+    type: single
     options:
       - { id: low_energy, text: "😩 Когда мало энергии" }
       - { id: complex, text: "🧠 Когда план кажется слишком сложным" }
@@ -54,6 +53,7 @@ questions:
       - { id: no_results, text: "📉 Когда не вижу быстрых результатов" }
       - { id: motivation, text: "😔 Когда теряется мотивация" }
       - { id: custom, text: "✍ Свой вариант" }
+
 
   - id: repels
     text: "6️⃣ Что чаще всего отталкивает от тренировки?"

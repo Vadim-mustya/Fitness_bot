@@ -53,7 +53,7 @@ async def generate_analysis(kind: str, user_text: str, context: Dict[str, Any]) 
     context: позже сюда добавим summary/профиль/результаты тестов
     """
     model = os.getenv("LLM_MODEL", "gpt-5.2-chat-latest")
-    max_tokens = int(os.getenv("LLM_MAX_TOKENS", "600"))
+    max_tokens = int(os.getenv("LLM_MAX_TOKENS", "900"))
     temperature = float(os.getenv("LLM_TEMPERATURE", "0.7"))
 
     user_text = _clamp_text(user_text, 2500)

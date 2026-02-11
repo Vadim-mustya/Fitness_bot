@@ -19,34 +19,14 @@ def fitness_question_keyboard(
     show_next: bool = False,
 ) -> InlineKeyboardMarkup:
     q = TEST_CFG["questions"][q_index]
-    q_type = q.get("type", "single")
-    max_select = int(q.get("max_select", 1))
-
-    selected_multi = selected_multi or []
 
     buttons: list[list[InlineKeyboardButton]] = []
 
     for opt in q["options"]:
-        text = opt["text"]
-
-        # Для мультивыбора показываем "чек"
-        if q_type == "multi" and opt["id"] != "custom":
-            is_on = text in selected_multi
-            text = ("✅ " if is_on else "☑️ ") + text
-
         buttons.append([
             InlineKeyboardButton(
-                text=text,
+                text=opt["text"],
                 callback_data=f"ptest:ans:{q_index}:{opt['id']}",
-            )
-        ])
-
-    # Для multi добавляем кнопку "Далее"
-    if q_type == "multi":
-        buttons.append([
-            InlineKeyboardButton(
-                text="➡️ Далее",
-                callback_data=f"ptest:next:{q_index}",
             )
         ])
 
@@ -57,6 +37,7 @@ def fitness_question_keyboard(
     buttons.append(nav_row)
 
     return InlineKeyboardMarkup(inline_keyboard=buttons)
+
 
 
 def custom_answer_keyboard() -> InlineKeyboardMarkup:

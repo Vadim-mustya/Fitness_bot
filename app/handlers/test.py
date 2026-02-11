@@ -1,8 +1,12 @@
-from aiogram import Router
+import asyncio
+from aiogram import Router, F
 from aiogram.types import CallbackQuery, Message
+from aiogram.exceptions import TelegramBadRequest
 
 from app.config.test_loader import TEST_CFG
 from app.ui.keyboards import fitness_question_keyboard, main_menu, custom_answer_keyboard
+from app.services.ai_provider import generate_analysis
+
 from app.services.test_engine import (
     has_test_state,
     get_state,
@@ -11,15 +15,10 @@ from app.services.test_engine import (
     set_awaiting_custom,
     submit_custom_answer,
     select_single,
-    toggle_multi,
-    can_next_multi,
-    next_from_multi,
     is_finished,
     build_answers_payload,
     clear_test,
 )
-
-from app.services.ai_provider import generate_analysis
 
 router = Router()
 
@@ -30,89 +29,73 @@ def _send_question_text(q_index: int) -> str:
     return f"Вопрос {q_index+1}/{total}:\n{q['text']}"
 
 
-@router.callback_query(lambda c: c.data == "ptest:back")
+async def _safe_callback_answer(callback: CallbackQuery):
+    # если query протух — просто игнорируем
+    try:
+        await callback.answer()
+    except TelegramBadRequest:
+        pass
+
+
+async def _safe_edit(message: Message, text: str, reply_markup=None):
+    # если пытаемся отредактировать тем же самым — игнорируем
+    try:
+        await message.edit_text(text, reply_markup=reply_markup)
+    except TelegramBadRequest as e:
+        if "message is not modified" in str(e):
+            return
+        raise
+
+
+# =======================
+# НАЗАД
+# =======================
+@router.callback_query(F.data == "ptest:back")
 async def ptest_back(callback: CallbackQuery):
-    await callback.answer()
+    await _safe_callback_answer(callback)
     tg_id = callback.from_user.id
 
     if not has_test_state(tg_id):
-        await callback.message.answer("Тест сбросился. Нажми «Узнать свой профиль» ещё раз 🙂", reply_markup=main_menu())
+        await _safe_edit(
+            callback.message,
+            "Тест сбросился. Нажми «Узнать свой профиль» ещё раз 🙂",
+            reply_markup=main_menu(),
+        )
         return
 
     q_index = go_back(tg_id)
     st = get_state(tg_id)
 
-    q = TEST_CFG["questions"][q_index]
-    q_type = q.get("type", "single")
-
+    # если мы "ждём свой вариант" — показываем просьбу снова (в этом же сообщении)
     if st.get("awaiting_custom") and st.get("awaiting_q_index") == q_index:
-        await callback.message.answer(
-            "Напиши свой вариант ответа одним сообщением:",
+        await _safe_edit(
+            callback.message,
+            "✍ Напиши свой вариант ответа одним сообщением:",
             reply_markup=custom_answer_keyboard(),
         )
         return
 
-    selected_multi = []
-    if q_type == "multi":
-        cur = st["answers"].get(q_index)
-        if isinstance(cur, list):
-            selected_multi = cur
-
-    await callback.message.answer(
+    await _safe_edit(
+        callback.message,
         _send_question_text(q_index),
-        reply_markup=fitness_question_keyboard(q_index, selected_multi=selected_multi),
+        reply_markup=fitness_question_keyboard(q_index),
     )
 
 
-@router.callback_query(lambda c: c.data and c.data.startswith("ptest:next:"))
-async def ptest_next(callback: CallbackQuery):
-    await callback.answer()
-    tg_id = callback.from_user.id
-
-    if not has_test_state(tg_id):
-        await callback.message.answer("Тест сбросился. Нажми «Узнать свой профиль» ещё раз 🙂", reply_markup=main_menu())
-        return
-
-    parts = callback.data.split(":")
-    q_index = int(parts[2])
-
-    q = TEST_CFG["questions"][q_index]
-    if q.get("type", "single") != "multi":
-        return
-
-    if not can_next_multi(tg_id, q_index):
-        await callback.message.answer("Выбери хотя бы один вариант 🙂", reply_markup=fitness_question_keyboard(q_index))
-        return
-
-    next_from_multi(tg_id, q_index)
-
-    if is_finished(tg_id):
-        await _finish_profile_test(callback.message, tg_id)
-        return
-
-    nq = current_q_index(tg_id)
-    st = get_state(tg_id)
-
-    selected_multi = []
-    q2 = TEST_CFG["questions"][nq]
-    if q2.get("type") == "multi":
-        cur = st["answers"].get(nq)
-        if isinstance(cur, list):
-            selected_multi = cur
-
-    await callback.message.answer(
-        _send_question_text(nq),
-        reply_markup=fitness_question_keyboard(nq, selected_multi=selected_multi),
-    )
-
-
-@router.callback_query(lambda c: c.data and c.data.startswith("ptest:ans:"))
+# =======================
+# ОТВЕТ КНОПКОЙ
+# =======================
+@router.callback_query(F.data.startswith("ptest:ans:"))
 async def ptest_answer(callback: CallbackQuery):
-    await callback.answer()
+    await _safe_callback_answer(callback)
     tg_id = callback.from_user.id
 
     if not has_test_state(tg_id):
-        await callback.message.answer("Тест сбросился. Нажми «Узнать свой профиль» ещё раз 🙂", reply_markup=main_menu())
+        await _safe_edit(
+            callback.message,
+            "Тест сбросился. Нажми «Узнать свой профиль» ещё раз 🙂",
+            reply_markup=main_menu(),
+        )
         return
 
     parts = callback.data.split(":")
@@ -120,61 +103,43 @@ async def ptest_answer(callback: CallbackQuery):
     opt_id = parts[3]
 
     q = TEST_CFG["questions"][q_index]
-    q_type = q.get("type", "single")
-    max_select = int(q.get("max_select", 1))
-
-    # Найдём текст варианта
-    opt = None
-    for o in q["options"]:
-        if o["id"] == opt_id:
-            opt = o
-            break
+    opt = next((o for o in q["options"] if o["id"] == opt_id), None)
     if not opt:
-        await callback.message.answer("Не понял ответ. Попробуй ещё раз.", reply_markup=fitness_question_keyboard(q_index))
         return
 
-    # Свой вариант -> ждём сообщение
+    # === СВОЙ ВАРИАНТ ===
     if opt_id == "custom":
         set_awaiting_custom(tg_id, q_index)
+        # Важно: просто просим текст, НЕ отправляем новые вопросы сейчас
         await callback.message.answer(
-            "Напиши свой вариант ответа одним сообщением:",
+            "✍ Напиши свой вариант ответа одним сообщением (следующим сообщением в чат):",
             reply_markup=custom_answer_keyboard(),
         )
         return
 
-    # Multi: toggle + остаёмся на том же вопросе
-    if q_type == "multi":
-        selected = toggle_multi(tg_id, q_index, opt["text"], max_select=max_select)
-        await callback.message.answer(
-            _send_question_text(q_index) + f"\n\nВыбрано: {len(selected)}/{max_select}",
-            reply_markup=fitness_question_keyboard(q_index, selected_multi=selected),
-        )
-        return
-
-    # Single: записали и идём дальше
+    # === ОБЫЧНЫЙ ВАРИАНТ ===
     select_single(tg_id, q_index, opt["text"])
 
     if is_finished(tg_id):
-        await _finish_profile_test(callback.message, tg_id)
+        await callback.message.answer("Анализирую твой профиль…")
+        await callback.message.answer("Формирую персональный план на 7 дней…")
+        asyncio.create_task(_finish_profile_test_task(callback.message, tg_id))
         return
 
     nq = current_q_index(tg_id)
-    st = get_state(tg_id)
-
-    selected_multi = []
-    q2 = TEST_CFG["questions"][nq]
-    if q2.get("type") == "multi":
-        cur = st["answers"].get(nq)
-        if isinstance(cur, list):
-            selected_multi = cur
-
-    await callback.message.answer(
+    await _safe_edit(
+        callback.message,
         _send_question_text(nq),
-        reply_markup=fitness_question_keyboard(nq, selected_multi=selected_multi),
+        reply_markup=fitness_question_keyboard(nq),
     )
 
 
-@router.message()
+# =======================
+# ТЕКСТ ДЛЯ "СВОЙ ВАРИАНТ"
+# ВАЖНО: это НЕ общий @router.message()
+# он срабатывает ТОЛЬКО когда awaiting_custom=True
+# =======================
+@router.message(F.text)
 async def ptest_custom_answer_message(message: Message):
     tg_id = message.from_user.id
     if not has_test_state(tg_id):
@@ -182,55 +147,52 @@ async def ptest_custom_answer_message(message: Message):
 
     st = get_state(tg_id)
     if not st.get("awaiting_custom"):
-        return
+        return  # это критично — не перехватываем обычные сообщения
 
     text = (message.text or "").strip()
     if not text:
-        await message.answer("Напиши текстом 🙂", reply_markup=custom_answer_keyboard())
+        await message.answer("Напиши текстом 🙂")
         return
 
     submit_custom_answer(tg_id, text)
 
     if is_finished(tg_id):
-        await _finish_profile_test(message, tg_id)
+        await message.answer("Анализирую твой профиль…")
+        await message.answer("Формирую персональный план на 7 дней…")
+        asyncio.create_task(_finish_profile_test_task(message, tg_id))
         return
 
     nq = current_q_index(tg_id)
-    st2 = get_state(tg_id)
-
-    selected_multi = []
-    q2 = TEST_CFG["questions"][nq]
-    if q2.get("type") == "multi":
-        cur = st2["answers"].get(nq)
-        if isinstance(cur, list):
-            selected_multi = cur
-
+    # Отправляем следующий вопрос новым сообщением (как тебе удобнее)
     await message.answer(
         _send_question_text(nq),
-        reply_markup=fitness_question_keyboard(nq, selected_multi=selected_multi),
+        reply_markup=fitness_question_keyboard(nq),
     )
 
 
-async def _finish_profile_test(message: Message, tg_id: int):
-    await message.answer("Анализирую твой профиль…")
-    await message.answer("Формирую персональный план на 7 дней…")
-
+# =======================
+# ФИНИШ (пока заглушка промпта)
+# =======================
+async def _finish_profile_test_task(message: Message, tg_id: int):
     answers_payload = build_answers_payload(tg_id)
 
-    # ВАЖНО: системный промпт ты пришлёшь позже — я оставил заглушку.
     system_prompt = (
         "Ты — фитнес-помощник. "
         "Сформируй структурированный отчёт по ответам пользователя: профиль, барьеры, рекомендации на 7 дней. "
         "В конце — мягкий переход в PRO.\n\n"
         "Формат ответа: Markdown с заголовками и списками."
     )
-
     user_text = f"Ответы пользователя:\n{answers_payload}"
 
     try:
-        report = await generate_analysis(kind="fitness_profile_test", user_text=user_text, context=system_prompt)
-    except Exception:
-        report = "Не удалось получить отчёт от AI. Попробуй ещё раз позже."
+        report = await generate_analysis(
+            kind="fitness_profile_test",
+            user_text=user_text,
+            context=system_prompt,
+        )
+    except Exception as e:
+        report = f"Не удалось получить отчёт от AI. Попробуй ещё раз позже.\n\n(Тех. причина: {e})"
 
     await message.answer(report, parse_mode="Markdown", reply_markup=main_menu())
     clear_test(tg_id)
+

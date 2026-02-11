@@ -1,8 +1,7 @@
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, List
 from app.config.test_loader import TEST_CFG
 
 # Состояние теста в памяти процесса (MVP)
-# Можно позже заменить на хранение в users_store / sqlite / redis.
 _user_state: Dict[int, Dict[str, Any]] = {}
 
 
@@ -11,8 +10,24 @@ def start_test_for_user(tg_id: int) -> None:
         "q_index": 0,
         "answers": {},               # q_index -> str | List[str]
         "awaiting_custom": False,
-        "awaiting_q_index": None,    # для какого вопроса ждём текст "Свой вариант"
+        "awaiting_q_index": None,
+        "chat_id": None,
+        "msg_id": None,              # сообщение, которое мы редактируем (с вопросами)
     }
+
+
+def set_test_message_ref(tg_id: int, chat_id: int, msg_id: int) -> None:
+    if tg_id not in _user_state:
+        start_test_for_user(tg_id)
+    _user_state[tg_id]["chat_id"] = chat_id
+    _user_state[tg_id]["msg_id"] = msg_id
+
+
+def get_test_message_ref(tg_id: int) -> tuple[int | None, int | None]:
+    st = _user_state.get(tg_id)
+    if not st:
+        return None, None
+    return st.get("chat_id"), st.get("msg_id")
 
 
 def has_test_state(tg_id: int) -> bool:
@@ -32,8 +47,7 @@ def questions_count() -> int:
 
 
 def is_finished(tg_id: int) -> bool:
-    st = get_state(tg_id)
-    return st["q_index"] >= questions_count()
+    return get_state(tg_id)["q_index"] >= questions_count()
 
 
 def current_q_index(tg_id: int) -> int:
@@ -67,11 +81,6 @@ def submit_custom_answer(tg_id: int, text: str) -> int:
     return st["q_index"]
 
 
-def _q_type(q_index: int) -> str:
-    q = TEST_CFG["questions"][q_index]
-    return q.get("type", "single")
-
-
 def select_single(tg_id: int, q_index: int, option_text: str) -> int:
     st = get_state(tg_id)
     st["answers"][q_index] = option_text
@@ -79,6 +88,7 @@ def select_single(tg_id: int, q_index: int, option_text: str) -> int:
     return st["q_index"]
 
 
+# (Оставляю эти функции, даже если multi сейчас не используется — не мешают)
 def toggle_multi(tg_id: int, q_index: int, option_text: str, max_select: int) -> List[str]:
     st = get_state(tg_id)
     cur = st["answers"].get(q_index)
@@ -94,7 +104,6 @@ def toggle_multi(tg_id: int, q_index: int, option_text: str, max_select: int) ->
         cur_list.remove(option_text)
     else:
         if len(cur_list) >= max_select:
-            # не добавляем, если уже выбрано max_select
             return cur_list
         cur_list.append(option_text)
 
@@ -115,13 +124,6 @@ def next_from_multi(tg_id: int, q_index: int) -> int:
 
 
 def build_answers_payload(tg_id: int) -> List[Dict[str, Any]]:
-    """
-    Возвращает список:
-    [
-      { "question": "...", "answer": "..." | ["...","..."] },
-      ...
-    ]
-    """
     st = get_state(tg_id)
     payload = []
     for i, q in enumerate(TEST_CFG["questions"]):
